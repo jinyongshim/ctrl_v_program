@@ -1,0 +1,28 @@
+{
+  "session_info": {
+    "created_at": null,
+    "data_source": null,
+    "direction": "horizontal",
+    "current_position": {
+      "row": 0,
+      "col": 0
+    },
+    "total_items": 0,
+    "is_active": false
+  },
+  "grid_data": {
+    "headers": [],
+    "rows": [],
+    "original_data": null
+  },
+  "completion_status": {
+    "completed_cells": [],
+    "start_time": null,
+    "last_paste_time": null
+  },
+  "statistics": {
+    "total_pastes": 0,
+    "average_paste_interval": 0,
+    "session_duration": 0
+  }
+}

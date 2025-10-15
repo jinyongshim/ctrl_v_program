@@ -1,0 +1,43 @@
+{
+  "app_info": {
+    "name": "CTRL_V_Viva",
+    "author": "심진용",
+    "version": "1.0.0",
+    "description": "순차적 엑셀 데이터 붙여넣기 프로그램"
+  },
+  "paste_settings": {
+    "direction": "vertical",
+    "after_paste_action": "enter",
+    "duplicate_prevention_delay": 100
+  },
+  "misc_settings": {
+    "window_position": {
+      "x": 100,
+      "y": 100
+    },
+    "window_size": {
+      "width": 900,
+      "height": 900
+    },
+    "save_log_file": false,
+    "temp_data_save": true,
+    "always_on_top": false,
+    "minimize_to_tray": true
+  },
+  "feedback_settings": {
+    "sound_enabled": true,
+    "sound_file": "default",
+    "screen_effect_enabled": true,
+    "effect_type": "circle_expand"
+  },
+  "ui_settings": {
+    "theme": "dark",
+    "font_size": 10,
+    "grid_colors": {
+      "normal": "#FFFFFF",
+      "completed": "#90EE90",
+      "current": "#FFD700",
+      "header": "#F0F0F0"
+    }
+  }
+}

@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# 가상환경
+venv/
+env/
+ENV/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 임시 파일
+config/temp_data.json
+*.tmp
+*.temp
+*.log
+
+# 사용자 설정
+config/user_sounds/
+*.wav
+*.mp3
+*.ogg
+
+# 운영체제
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 빌드 결과물
+build/
+dist/
+*.exe
+*.msi
+
+# 테스트
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 기타
+*.backup
+*.bak
