@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
     
     def init_ui(self):
         """UI 초기화"""
-        self.setWindowTitle("CTRL_V_Viva v1.1.0 (심진용)")
+        self.setWindowTitle("CTRL_V_Viva v1.1.1 (심진용)")
         self.setMinimumSize(650, 900)
         
         # 기본 폰트 설정 (10px 기준)
