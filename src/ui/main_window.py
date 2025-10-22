@@ -681,17 +681,21 @@ class MainWindow(QMainWindow):
                 self.data_grid.set_current_position(0, 0)
 
                 # 중요: 데이터 가져오기 후 (0,0) 셀 데이터를 클립보드에 설정 (전체 붙여넣기 버그 해결)
+                # EmptyClipboard()를 사용하여 Excel 전용 형식 포함 모든 클립보드 형식 제거
                 if (self.clipboard_manager.rows and
                     len(self.clipboard_manager.rows) > 0 and
                     len(self.clipboard_manager.rows[0]) > 0):
                     first_cell_data = str(self.clipboard_manager.rows[0][0])
                     print(f"[IMPORT_SYNC] 데이터 가져오기 후 첫 번째 셀 데이터를 클립보드에 설정: '{first_cell_data}'")
-                    import pyperclip
                     try:
-                        pyperclip.copy(first_cell_data)
-                        print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 성공: '{first_cell_data}'")
+                        # paste_controller의 안전한 클립보드 설정 함수 사용 (EmptyClipboard 포함)
+                        success = self.paste_controller._set_clipboard_single_data(first_cell_data)
+                        if success:
+                            print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 성공 (모든 형식 제거됨): '{first_cell_data}'")
+                        else:
+                            print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 실패")
                     except Exception as e:
-                        print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 실패: {e}")
+                        print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 오류: {e}")
                 
                 # 붙여넣기 컨트롤러에 데이터 설정
                 direction = PasteDirection.HORIZONTAL if self.paste_direction == "horizontal" else PasteDirection.VERTICAL
@@ -964,12 +968,15 @@ class MainWindow(QMainWindow):
 
             print(f"[DIRECTION_SYNC] 방향 변경 시 실제 선택된 셀 데이터를 클립보드에 설정: '{cell_data}' at ({current_row}, {current_col})")
             if cell_data:
-                import pyperclip
                 try:
-                    pyperclip.copy(str(cell_data))
-                    print(f"[DIRECTION_SYNC] 클립보드 설정 성공: '{cell_data}'")
+                    # paste_controller의 안전한 클립보드 설정 함수 사용 (EmptyClipboard 포함)
+                    success = self.paste_controller._set_clipboard_single_data(str(cell_data))
+                    if success:
+                        print(f"[DIRECTION_SYNC] 클립보드 설정 성공 (모든 형식 제거됨): '{cell_data}'")
+                    else:
+                        print(f"[DIRECTION_SYNC] 클립보드 설정 실패")
                 except Exception as e:
-                    print(f"[DIRECTION_SYNC] 클립보드 설정 실패: {e}")
+                    print(f"[DIRECTION_SYNC] 클립보드 설정 오류: {e}")
 
             # 붙여넣기 컨트롤러 방향 업데이트 (set_direction 메서드 사용)
             direction = PasteDirection.HORIZONTAL if self.paste_direction == "horizontal" else PasteDirection.VERTICAL
@@ -1126,12 +1133,15 @@ class MainWindow(QMainWindow):
             # 중요: 클릭된 셀의 데이터를 바로 클립보드에 설정 (완전 동기화)
             print(f"[CELL_SYNC] 클릭된 셀 데이터를 클립보드에 직접 설정: '{cell_data}'")
             if cell_data:
-                import pyperclip
                 try:
-                    pyperclip.copy(str(cell_data))
-                    print(f"[CELL_SYNC] 클립보드 설정 성공: '{cell_data}'")
+                    # paste_controller의 안전한 클립보드 설정 함수 사용 (EmptyClipboard 포함)
+                    success = self.paste_controller._set_clipboard_single_data(str(cell_data))
+                    if success:
+                        print(f"[CELL_SYNC] 클립보드 설정 성공 (모든 형식 제거됨): '{cell_data}'")
+                    else:
+                        print(f"[CELL_SYNC] 클립보드 설정 실패")
                 except Exception as e:
-                    print(f"[CELL_SYNC] 클립보드 설정 실패: {e}")
+                    print(f"[CELL_SYNC] 클립보드 설정 오류: {e}")
 
             # 클릭한 위치부터 다시 시작
             self.current_paste_position = {"row": row, "col": col}

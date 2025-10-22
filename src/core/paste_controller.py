@@ -715,11 +715,14 @@ class PasteController(QObject):
                         print(f"[DIRECTION_CHANGE] 현재 셀 ({current_row}, {current_col}) 데이터를 클립보드에 설정: '{current_cell_data}'")
 
                         try:
-                            import pyperclip
-                            pyperclip.copy(current_cell_data)
-                            print(f"[DIRECTION_CHANGE] 클립보드 설정 성공: '{current_cell_data}'")
+                            # 안전한 클립보드 설정 함수 사용 (EmptyClipboard 포함)
+                            success = self._set_clipboard_single_data(current_cell_data)
+                            if success:
+                                print(f"[DIRECTION_CHANGE] 클립보드 설정 성공 (모든 형식 제거됨): '{current_cell_data}'")
+                            else:
+                                print(f"[DIRECTION_CHANGE] 클립보드 설정 실패")
                         except Exception as e:
-                            print(f"[DIRECTION_CHANGE] 클립보드 설정 실패: {e}")
+                            print(f"[DIRECTION_CHANGE] 클립보드 설정 오류: {e}")
     
     def set_after_paste_action(self, action: AfterPasteAction):
         """붙여넣기 후 동작 설정"""
