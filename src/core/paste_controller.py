@@ -202,8 +202,20 @@ class PasteController(QObject):
                 print(f"[PASTE_CTRL] 순차 붙여넣기 시작: {len(self.data_sequence)}개 항목")
                 print(f"[PASTE_CTRL] 첫 번째 데이터: '{self.data_sequence[0] if self.data_sequence else 'None'}'")
 
-                # 중요: 클립보드 사전 설정을 제거하여 UI에서 설정한 현재 선택된 셀 데이터 보존
-                print(f"[PASTE_CTRL] UI에서 이미 설정된 클립보드 데이터를 보존합니다 (첫 번째 데이터로 덮어쓰지 않음)")
+                # 중요: 첫 번째 데이터를 클립보드에 명시적으로 설정 (전체 붙여넣기 버그 방지)
+                if self.data_sequence:
+                    first_data = self.data_sequence[0]
+                    try:
+                        display_data = str(first_data)[:50]
+                        print(f"[PASTE_CTRL] 첫 번째 데이터를 클립보드에 설정: '{display_data}{'...' if len(str(first_data)) > 50 else ''}'")
+                    except:
+                        print(f"[PASTE_CTRL] 첫 번째 데이터를 클립보드에 설정: <로깅 오류>")
+
+                    success = self._set_clipboard_single_data(first_data)
+                    if success:
+                        print(f"[PASTE_CTRL] 첫 번째 데이터 클립보드 설정 성공 (모든 형식 제거됨)")
+                    else:
+                        print(f"[PASTE_CTRL] 첫 번째 데이터 클립보드 설정 실패 - 경고!")
 
                 self.status_changed.emit("진행 중")
                 return True
