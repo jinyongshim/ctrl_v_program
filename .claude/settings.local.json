@@ -8,5 +8,11 @@
       "Bash(taskkill:*)"
     ]
   },
-  "outputStyle": "default"
+  "outputStyle": "default",
+  "enabledMcpjsonServers": [
+    "context7",
+    "sequential-thinking",
+    "playwright"
+  ],
+  "enableAllProjectMcpServers": true
 }

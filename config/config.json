@@ -6,7 +6,7 @@
     "description": "순차적 엑셀 데이터 붙여넣기 프로그램"
   },
   "paste_settings": {
-    "direction": "horizontal",
+    "direction": "vertical",
     "after_paste_action": "tab",
     "duplicate_prevention_delay": 20,
     "after_paste_delay": 10
