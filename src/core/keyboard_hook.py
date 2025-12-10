@@ -304,70 +304,31 @@ class KeyboardHook(QObject):
             # 자동 가져오기 기능이 비활성화되어 있으면 무시
             if not self.auto_import_enabled:
                 return
-            
+
             # Ctrl키가 눌려져 있지 않으면 무시
             if not self.ctrl_held:
                 return
-            
+
             # 시간 초과 체크 (1초 이상 지나면 카운터 리셋)
             if current_time - self.last_c_press_time > self.c_press_timeout_ms:
                 self.c_press_count = 0
-                print(f"C키 카운터 리셋 (타임아웃): {current_time - self.last_c_press_time:.0f}ms")
-            
+
             # C키 카운트 증가
             self.c_press_count += 1
             self.last_c_press_time = current_time
-            
+
             print(f"Ctrl+C 감지 #{self.c_press_count}/{self.auto_import_count}")
-            
+
             # 설정된 횟수에 도달했는지 확인
             if self.c_press_count >= self.auto_import_count:
-                # 클립보드 내용 확인
-                try:
-                    current_clipboard = pyperclip.paste()
-                    print(f"[DEBUG] 클립보드 확인 - 길이: {len(current_clipboard) if current_clipboard else 0}")
-                    
-                    # 클립보드 업데이트를 기다린 후 자동 가져오기 실행
-                    if current_clipboard:
-                        print(f"[AUTO_IMPORT] 클립보드 데이터 감지: '{current_clipboard[:50]}...' (길이: {len(current_clipboard)})")
-                        
-                        # 클립보드 업데이트를 위해 잠시 대기 (50ms)
-                        import threading
-                        def delayed_import():
-                            import time
-                            time.sleep(0.05)  # 50ms 대기
-                            try:
-                                # 최신 클립보드 데이터 다시 확인
-                                fresh_clipboard = pyperclip.paste()
-                                print(f"[AUTO_IMPORT] 최신 클립보드: '{fresh_clipboard[:50]}...' (길이: {len(fresh_clipboard) if fresh_clipboard else 0})")
-                                print(f"[AUTO_IMPORT] 자동 가져오기 실행! (연속 {self.auto_import_count}회 Ctrl+C 감지)")
-                                self.ctrl_c_auto_import.emit()
-                                # 클립보드 내용 업데이트
-                                self.last_clipboard_content = fresh_clipboard
-                            except Exception as e:
-                                print(f"[AUTO_IMPORT] 지연 실행 오류: {e}")
-                                # 오류 시에도 실행 시도
-                                self.ctrl_c_auto_import.emit()
-                                self.last_clipboard_content = current_clipboard
-                        
-                        # 별도 스레드에서 지연 실행
-                        threading.Thread(target=delayed_import, daemon=True).start()
-                    else:
-                        print(f"클립보드가 비어있음: 자동 가져오기 취소")
-                        # 클립보드 내용 업데이트
-                        self.last_clipboard_content = current_clipboard
-                    
-                except Exception as e:
-                    # 인코딩 오류 처리
-                    error_msg = str(e).replace('\U0001f3af', '[이모지]')
-                    print(f"클립보드 확인 오류: {error_msg}")
-                    # 오류가 발생해도 자동 가져오기 실행 (클립보드에 데이터가 있다고 가정)
-                    print(f"오류 무시하고 자동 가져오기 실행 시도")
-                    self.ctrl_c_auto_import.emit()
-                
-                # 카운터 리셋
+                # 카운터 먼저 리셋 (중복 실행 방지)
                 self.c_press_count = 0
-            
+
+                # 클립보드 읽기 시도 없이 바로 자동 가져오기 시그널 발생
+                # Excel이 클립보드 사용 중일 때 충돌 방지
+                print(f"[AUTO_IMPORT] 자동 가져오기 실행! (연속 {self.auto_import_count}회 Ctrl+C 감지)")
+                self.ctrl_c_auto_import.emit()
+
         except Exception as e:
             print(f"C키 처리 오류: {e}")
     

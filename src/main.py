@@ -81,7 +81,6 @@ def setup_application():
     
     # 애플리케이션 정보 설정
     app.setApplicationName("CTRL_V_Viva")
-    app.setApplicationDisplayName("CTRL_V_Viva (심진용)")
     app.setApplicationVersion("1.0.0")
     app.setOrganizationName("심진용")
     

@@ -7,7 +7,7 @@
   },
   "paste_settings": {
     "direction": "vertical",
-    "after_paste_action": "tab",
+    "after_paste_action": "enter",
     "duplicate_prevention_delay": 20,
     "after_paste_delay": 10
   },
@@ -21,8 +21,8 @@
   },
   "misc_settings": {
     "window_position": {
-      "x": 1931,
-      "y": 261
+      "x": 2531,
+      "y": 199
     },
     "window_size": {
       "width": 900,

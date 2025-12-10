@@ -47,6 +47,7 @@ class PasteController(QObject):
         self.current_position = {"row": 0, "col": 0}
         self.is_active = False
         self.is_completed = False
+        self._clipboard_ready = False  # 클립보드 준비 완료 플래그
         
         # 설정
         self.direction = PasteDirection.HORIZONTAL
@@ -202,20 +203,8 @@ class PasteController(QObject):
                 print(f"[PASTE_CTRL] 순차 붙여넣기 시작: {len(self.data_sequence)}개 항목")
                 print(f"[PASTE_CTRL] 첫 번째 데이터: '{self.data_sequence[0] if self.data_sequence else 'None'}'")
 
-                # 중요: 첫 번째 데이터를 클립보드에 명시적으로 설정 (전체 붙여넣기 버그 방지)
-                if self.data_sequence:
-                    first_data = self.data_sequence[0]
-                    try:
-                        display_data = str(first_data)[:50]
-                        print(f"[PASTE_CTRL] 첫 번째 데이터를 클립보드에 설정: '{display_data}{'...' if len(str(first_data)) > 50 else ''}'")
-                    except:
-                        print(f"[PASTE_CTRL] 첫 번째 데이터를 클립보드에 설정: <로깅 오류>")
-
-                    success = self._set_clipboard_single_data(first_data)
-                    if success:
-                        print(f"[PASTE_CTRL] 첫 번째 데이터 클립보드 설정 성공 (모든 형식 제거됨)")
-                    else:
-                        print(f"[PASTE_CTRL] 첫 번째 데이터 클립보드 설정 실패 - 경고!")
+                # 참고: 클립보드 설정은 paste_next()에서 Ctrl+V 시점에 수행 (경쟁 조건 방지)
+                # start_sequence()에서 사전 설정하지 않음
 
                 self.status_changed.emit("진행 중")
                 return True
@@ -248,13 +237,13 @@ class PasteController(QObject):
     
     def paste_next(self) -> bool:
         """
-        사전 설정 방식 붙여넣기 처리
-        현재 클립보드의 데이터가 붙여넣어지고, 다음 데이터를 클립보드에 사전 설정
+        즉시 설정 방식 붙여넣기 처리
+        Ctrl+V 감지 시 현재 데이터를 클립보드에 강제 설정 후 붙여넣기 실행
 
         Returns:
             bool: 처리 성공 여부
         """
-        print(f"[PASTE_CTRL] paste_next 시작 (사전 설정 방식)")
+        print(f"[PASTE_CTRL] paste_next 시작 (즉시 설정 방식)")
 
         try:
             print(f"[PASTE_CTRL] active={self.is_active}, index={self.current_index}/{len(self.data_sequence)}")
@@ -269,34 +258,31 @@ class PasteController(QObject):
                 self._complete_sequence()
                 return False
 
-            # 현재 붙여넣어진 데이터 (이미 클립보드에 설정되어 있던 데이터)
-            current_pasted_data = self.data_sequence[self.current_index]
+            # 현재 붙여넣을 데이터
+            current_data = self.data_sequence[self.current_index]
 
             # Unicode-safe 로깅
             try:
-                display_data = str(current_pasted_data).encode('utf-8', errors='ignore').decode('utf-8')[:50]
-                print(f"[PASTE_CTRL] 현재 붙여넣어진 데이터: '{display_data}{'...' if len(str(current_pasted_data)) > 50 else ''}' (인덱스: {self.current_index})")
+                display_data = str(current_data).encode('utf-8', errors='ignore').decode('utf-8')[:50]
+                print(f"[PASTE_CTRL] 현재 붙여넣을 데이터: '{display_data}{'...' if len(str(current_data)) > 50 else ''}' (인덱스: {self.current_index})")
             except:
-                print(f"[PASTE_CTRL] 현재 붙여넣어진 데이터: <로깅 오류> (인덱스: {self.current_index})")
+                print(f"[PASTE_CTRL] 현재 붙여넣을 데이터: <로깅 오류> (인덱스: {self.current_index})")
+
+            # 핵심: Ctrl+V 시점에 클립보드에 현재 데이터 강제 설정 (경쟁 조건 방지)
+            print(f"[PASTE_CTRL] 클립보드에 현재 데이터 강제 설정 중...")
+            success = self._set_clipboard_single_data(current_data)
+            if success:
+                print(f"[PASTE_CTRL] 클립보드 설정 성공 - 붙여넣기 진행")
+            else:
+                print(f"[PASTE_CTRL] 클립보드 설정 실패! - 붙여넣기 중단")
+                return False
 
             # 인덱스 증가 전의 값을 저장 (신호에 사용)
             completed_index = self.current_index
 
-            # 인덱스 증가
+            # 인덱스 증가 (다음 Ctrl+V를 위해)
             self.current_index += 1
             print(f"[PASTE_CTRL] 인덱스 증가 완료: {self.current_index}")
-
-            # 다음 데이터를 클립보드에 사전 설정 (있는 경우에만)
-            if self.current_index < len(self.data_sequence):
-                next_data = self.data_sequence[self.current_index]
-                print(f"[PASTE_CTRL] 다음 데이터 클립보드 사전 설정: '{next_data}'")
-                success = self._set_clipboard_single_data(next_data)
-                if success:
-                    print(f"[PASTE_CTRL] 다음 데이터 클립보드 사전 설정 성공")
-                else:
-                    print(f"[PASTE_CTRL] 다음 데이터 클립보드 사전 설정 실패")
-            else:
-                print(f"[PASTE_CTRL] 마지막 데이터이므로 사전 설정하지 않음")
 
             # 통계 업데이트
             self.statistics["successful_pastes"] += 1
@@ -304,8 +290,8 @@ class PasteController(QObject):
 
             # Unicode-safe 로깅
             try:
-                display_data = str(current_pasted_data).encode('utf-8', errors='ignore').decode('utf-8')[:50]
-                print(f"[PASTE_CTRL] 붙여넣기 완료: [{self.current_index}/{len(self.data_sequence)}] '{display_data}{'...' if len(str(current_pasted_data)) > 50 else ''}'")
+                display_data = str(current_data).encode('utf-8', errors='ignore').decode('utf-8')[:50]
+                print(f"[PASTE_CTRL] 붙여넣기 완료: [{self.current_index}/{len(self.data_sequence)}] '{display_data}{'...' if len(str(current_data)) > 50 else ''}'")
             except:
                 print(f"[PASTE_CTRL] 붙여넣기 완료: [{self.current_index}/{len(self.data_sequence)}] <로깅 오류>")
 
@@ -313,10 +299,10 @@ class PasteController(QObject):
             self._schedule_after_paste_action()
 
             # 붙여넣기 완료 신호 발생
-            self.paste_completed.emit(completed_index, current_pasted_data)
+            self.paste_completed.emit(completed_index, current_data)
             try:
-                display_data = str(current_pasted_data).encode('utf-8', errors='ignore').decode('utf-8')[:30]
-                print(f"[PASTE_CTRL] paste_completed 신호 발생: index={completed_index}, data='{display_data}{'...' if len(str(current_pasted_data)) > 30 else ''}'")
+                display_data = str(current_data).encode('utf-8', errors='ignore').decode('utf-8')[:30]
+                print(f"[PASTE_CTRL] paste_completed 신호 발생: index={completed_index}, data='{display_data}{'...' if len(str(current_data)) > 30 else ''}'")
             except:
                 print(f"[PASTE_CTRL] paste_completed 신호 발생: index={completed_index}, data=<로깅 오류>")
 
@@ -802,16 +788,17 @@ class PasteController(QObject):
                 # 진행 중인 붙여넣기 중지
                 self.is_active = False
                 self.is_completed = False
-                
+                self._clipboard_ready = False  # 클립보드 준비 상태 초기화
+
                 # 데이터 초기화
                 self.data_sequence.clear()
                 self.grid_data.clear()
                 self.headers.clear()
-                
+
                 # 위치 및 인덱스 초기화
                 self.current_index = 0
                 self.current_position = {"row": 0, "col": 0}
-                
+
                 # 통계 초기화
                 self.statistics = {
                     "total_pastes": 0,
@@ -820,228 +807,88 @@ class PasteController(QObject):
                     "start_time": 0,
                     "last_paste_time": 0
                 }
-                
+
                 print("붙여넣기 컨트롤러가 초기화되었습니다.")
                 self.status_changed.emit("초기화됨")
-                
+
         except Exception as e:
             print(f"붙여넣기 컨트롤러 초기화 오류: {e}")
 
+    def is_clipboard_ready(self) -> bool:
+        """클립보드가 준비되었는지 확인"""
+        return self._clipboard_ready and self.is_active
+
 
     def _set_clipboard_single_data(self, data: str) -> bool:
-        """클립보드에 단일 데이터 설정 (순차 붙여넣기용) - 최대 안정성 보장"""
+        """클립보드에 단일 데이터 설정 (순차 붙여넣기용) - 강화된 버전"""
+        import ctypes
         import time
+
         try:
-            # 입력 데이터 검증 (None만 체크, 그 외 모든 데이터 허용)
+            # 입력 데이터 검증
             if data is None:
-                print(f"[PASTE_CTRL] None 데이터 감지 - 빈 문자열로 처리")
                 data = ""
 
-            # 원본 데이터 완전 보존 - 어떤 변환도 하지 않음
-            original_data = data
+            original_data = str(data)
 
-            # 클립보드 설정 전 대기 (안정성 향상)
-            time.sleep(0.02)  # 20ms 대기
-
-            # 다중 방법으로 클립보드 설정 시도 (총 5번까지 재시도)
+            # Windows API로 직접 클립보드 설정
+            # 최대 5번 시도, 각 시도 사이 짧은 대기
             for attempt in range(5):
-                success_methods = []
-
                 try:
-                    print(f"[PASTE_CTRL] 클립보드 설정 시도 {attempt + 1}/5")
+                    # 클립보드 열기 시도
+                    if not ctypes.windll.user32.OpenClipboard(0):
+                        # 열기 실패 시 짧은 대기 후 재시도
+                        time.sleep(0.005 * (attempt + 1))  # 5ms, 10ms, 15ms, 20ms, 25ms
+                        continue
 
-                    # 방법 1: pyperclip (강화된 버전)
                     try:
-                        # Unicode-safe 로깅만을 위한 처리 (실제 데이터는 변경하지 않음)
-                        try:
-                            display_data = str(original_data).encode('utf-8', errors='ignore').decode('utf-8')[:50]
-                            print(f"[PASTE_CTRL] pyperclip으로 클립보드 설정: '{display_data}{'...' if len(str(original_data)) > 50 else ''}'")
-                        except:
-                            print(f"[PASTE_CTRL] pyperclip으로 클립보드 설정: <로깅 오류>")
+                        # 클립보드 완전 비우기 (Excel 형식 포함 모두 제거)
+                        ctypes.windll.user32.EmptyClipboard()
 
-                        # 클립보드 완전 초기화
-                        pyperclip.copy("")
-                        time.sleep(0.01)  # 10ms 대기
+                        # UTF-16 인코딩으로 설정
+                        unicode_bytes = original_data.encode('utf-16le') + b'\x00\x00'
 
-                        # 원본 데이터 설정
-                        pyperclip.copy(original_data)
-                        time.sleep(0.02)  # 20ms 대기 (안정성 향상)
+                        # 전역 메모리 할당
+                        hGlobal = ctypes.windll.kernel32.GlobalAlloc(0x0002, len(unicode_bytes))
+                        if not hGlobal:
+                            continue
 
-                        # 검증 (3번까지 시도)
-                        verification_success = False
-                        for verify_attempt in range(3):
-                            try:
-                                pasted = pyperclip.paste()
-                                if pasted == original_data:
-                                    print(f"[PASTE_CTRL] pyperclip 성공 (검증 시도 {verify_attempt + 1})")
-                                    success_methods.append("pyperclip")
-                                    verification_success = True
-                                    break
-                                else:
-                                    print(f"[PASTE_CTRL] pyperclip 검증 실패 (시도 {verify_attempt + 1})")
-                                    time.sleep(0.01)
-                            except:
-                                print(f"[PASTE_CTRL] pyperclip 검증 오류 (시도 {verify_attempt + 1})")
-                                time.sleep(0.01)
+                        # 메모리에 데이터 복사
+                        pchData = ctypes.windll.kernel32.GlobalLock(hGlobal)
+                        ctypes.memmove(pchData, unicode_bytes, len(unicode_bytes))
+                        ctypes.windll.kernel32.GlobalUnlock(hGlobal)
 
-                        if not verification_success:
-                            print(f"[PASTE_CTRL] pyperclip 최종 검증 실패")
+                        # 클립보드에 설정 (CF_UNICODETEXT = 13)
+                        result = ctypes.windll.user32.SetClipboardData(13, hGlobal)
 
-                    except Exception as e:
-                        print(f"[PASTE_CTRL] pyperclip 실패: {e}")
-
-                    # 방법 2: Windows API (UTF-16 지원 - 웹 브라우저 호환성)
-                    try:
-                        import ctypes
-                        from ctypes import wintypes
-
-                        print(f"[PASTE_CTRL] Windows API (UTF-16)로 클립보드 설정")
-
-                        # 클립보드 열기 (재시도 로직)
-                        clipboard_opened = False
-                        for open_attempt in range(3):
-                            if ctypes.windll.user32.OpenClipboard(0):
-                                clipboard_opened = True
-                                break
-                            else:
-                                print(f"[PASTE_CTRL] 클립보드 열기 실패 (시도 {open_attempt + 1})")
-                                time.sleep(0.01)
-
-                        if clipboard_opened:
-                            try:
-                                # 클립보드 비우기
-                                ctypes.windll.user32.EmptyClipboard()
-
-                                # UTF-16 인코딩
-                                unicode_data = str(original_data)
-                                unicode_bytes = unicode_data.encode('utf-16le') + b'\x00\x00'  # null terminator
-
-                                # 전역 메모리 할당
-                                hGlobal = ctypes.windll.kernel32.GlobalAlloc(0x0002, len(unicode_bytes))  # GMEM_MOVEABLE
-
-                                if hGlobal:
-                                    # 메모리에 데이터 복사
-                                    pchData = ctypes.windll.kernel32.GlobalLock(hGlobal)
-                                    ctypes.memmove(pchData, unicode_bytes, len(unicode_bytes))
-                                    ctypes.windll.kernel32.GlobalUnlock(hGlobal)
-
-                                    # 클립보드에 UTF-16 형식으로 설정
-                                    result = ctypes.windll.user32.SetClipboardData(13, hGlobal)  # CF_UNICODETEXT = 13
-
-                                    if result:
-                                        print(f"[PASTE_CTRL] Windows API (UTF-16) 성공")
-                                        success_methods.append("windows_api_utf16")
-                                    else:
-                                        print(f"[PASTE_CTRL] Windows API (UTF-16) SetClipboardData 실패")
-                                        # 실패 시 메모리 해제
-                                        ctypes.windll.kernel32.GlobalFree(hGlobal)
-
-                            finally:
-                                # 클립보드 닫기
-                                ctypes.windll.user32.CloseClipboard()
+                        if result:
+                            self._clipboard_ready = True
+                            # 설정 확인용 로그
+                            print(f"[CLIPBOARD_SET] Windows API 성공 - 설정한 데이터: '{original_data[:30]}...' (길이: {len(original_data)})")
+                            return True
                         else:
-                            print(f"[PASTE_CTRL] 클립보드 열기 완전 실패")
+                            ctypes.windll.kernel32.GlobalFree(hGlobal)
+                            print(f"[CLIPBOARD_SET] SetClipboardData 실패")
 
-                    except Exception as e:
-                        print(f"[PASTE_CTRL] Windows API (UTF-16) 실패: {e}")
-
-                    # 방법 3: Windows API (ANSI 텍스트)
-                    try:
-                        import ctypes
-                        from ctypes import wintypes
-
-                        print(f"[PASTE_CTRL] Windows API (ANSI)로 클립보드 설정")
-
-                        # 클립보드 열기 (재시도 로직)
-                        clipboard_opened = False
-                        for open_attempt in range(3):
-                            if ctypes.windll.user32.OpenClipboard(0):
-                                clipboard_opened = True
-                                break
-                            else:
-                                time.sleep(0.01)
-
-                        if clipboard_opened:
-                            try:
-                                # ANSI 인코딩
-                                ansi_data = str(original_data).encode('cp1252', errors='replace').decode('cp1252')
-                                ansi_bytes = ansi_data.encode('cp1252') + b'\x00'  # null terminator
-
-                                # 전역 메모리 할당
-                                hGlobal = ctypes.windll.kernel32.GlobalAlloc(0x0002, len(ansi_bytes))  # GMEM_MOVEABLE
-
-                                if hGlobal:
-                                    # 메모리에 데이터 복사
-                                    pchData = ctypes.windll.kernel32.GlobalLock(hGlobal)
-                                    ctypes.memmove(pchData, ansi_bytes, len(ansi_bytes))
-                                    ctypes.windll.kernel32.GlobalUnlock(hGlobal)
-
-                                    # 클립보드에 ANSI 형식으로 설정
-                                    result = ctypes.windll.user32.SetClipboardData(1, hGlobal)  # CF_TEXT = 1
-
-                                    if result:
-                                        print(f"[PASTE_CTRL] Windows API (ANSI) 성공")
-                                        success_methods.append("windows_api_ansi")
-                                    else:
-                                        print(f"[PASTE_CTRL] Windows API (ANSI) SetClipboardData 실패")
-                                        # 실패 시 메모리 해제
-                                        ctypes.windll.kernel32.GlobalFree(hGlobal)
-
-                            finally:
-                                # 클립보드 닫기
-                                ctypes.windll.user32.CloseClipboard()
-
-                    except Exception as e:
-                        print(f"[PASTE_CTRL] Windows API (ANSI) 실패: {e}")
-
-                    # 방법 4: tkinter (백업)
-                    try:
-                        import tkinter as tk
-
-                        print(f"[PASTE_CTRL] tkinter로 클립보드 설정")
-                        root = tk.Tk()
-                        root.withdraw()  # 윈도우 숨기기
-                        root.clipboard_clear()
-                        root.clipboard_append(str(original_data))
-                        root.update()
-                        root.destroy()
-
-                        print(f"[PASTE_CTRL] tkinter 성공")
-                        success_methods.append("tkinter")
-
-                    except Exception as e:
-                        print(f"[PASTE_CTRL] tkinter 실패: {e}")
-
-                    # 성공한 방법이 있는지 확인
-                    if success_methods:
-                        print(f"[PASTE_CTRL] 클립보드 설정 성공 (시도 {attempt + 1}) - 사용된 방법: {', '.join(success_methods)}")
-
-                        # 최종 검증 (pyperclip로)
-                        try:
-                            time.sleep(0.01)  # 안정화 대기
-                            final_check = pyperclip.paste()
-                            if final_check == original_data:
-                                print(f"[PASTE_CTRL] 최종 검증 성공")
-                                return True
-                            else:
-                                print(f"[PASTE_CTRL] 최종 검증 실패, 재시도...")
-                        except:
-                            print(f"[PASTE_CTRL] 최종 검증 오류, 재시도...")
-
-                    # 재시도 전 대기
-                    if attempt < 4:  # 마지막 시도가 아니면
-                        time.sleep(0.05 * (attempt + 1))  # 50ms, 100ms, 150ms, 200ms
+                    finally:
+                        ctypes.windll.user32.CloseClipboard()
 
                 except Exception as e:
-                    print(f"[PASTE_CTRL] 시도 {attempt + 1} 전체 오류: {e}")
-                    time.sleep(0.05)
+                    print(f"[PASTE_CTRL] 클립보드 설정 시도 {attempt + 1} 실패: {e}")
+                    time.sleep(0.005)
 
-            # 모든 시도 실패
-            print(f"[PASTE_CTRL] 모든 클립보드 설정 시도 실패")
+            # Windows API 실패시 pyperclip 백업
+            try:
+                pyperclip.copy(original_data)
+                self._clipboard_ready = True
+                return True
+            except:
+                pass
+
             return False
 
         except Exception as e:
-            print(f"[PASTE_CTRL] 클립보드 설정 전체 오류: {e}")
+            print(f"[PASTE_CTRL] 클립보드 설정 오류: {e}")
             return False
 
 

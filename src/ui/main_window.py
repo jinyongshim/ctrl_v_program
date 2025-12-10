@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
     
     def init_ui(self):
         """UI 초기화"""
-        self.setWindowTitle("CTRL_V_Viva v1.1.1 (심진용)")
+        self.setWindowTitle("CTRL_V_Viva v1.1.1")
         self.setMinimumSize(650, 900)
         
         # 기본 폰트 설정 (10px 기준)
@@ -680,23 +680,9 @@ class MainWindow(QMainWindow):
                 # 첫 번째 셀을 현재 위치로 표시
                 self.data_grid.set_current_position(0, 0)
 
-                # 중요: 데이터 가져오기 후 (0,0) 셀 데이터를 클립보드에 설정 (전체 붙여넣기 버그 해결)
-                # EmptyClipboard()를 사용하여 Excel 전용 형식 포함 모든 클립보드 형식 제거
-                if (self.clipboard_manager.rows and
-                    len(self.clipboard_manager.rows) > 0 and
-                    len(self.clipboard_manager.rows[0]) > 0):
-                    first_cell_data = str(self.clipboard_manager.rows[0][0])
-                    print(f"[IMPORT_SYNC] 데이터 가져오기 후 첫 번째 셀 데이터를 클립보드에 설정: '{first_cell_data}'")
-                    try:
-                        # paste_controller의 안전한 클립보드 설정 함수 사용 (EmptyClipboard 포함)
-                        success = self.paste_controller._set_clipboard_single_data(first_cell_data)
-                        if success:
-                            print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 성공 (모든 형식 제거됨): '{first_cell_data}'")
-                        else:
-                            print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 실패")
-                    except Exception as e:
-                        print(f"[IMPORT_SYNC] 첫 번째 셀 클립보드 설정 오류: {e}")
-                
+                # 클립보드 설정은 start_sequence()에서 한 번만 수행 (중복 제거)
+                # 여기서 설정하면 start_sequence()와 중복되어 타이밍 이슈 발생
+
                 # 붙여넣기 컨트롤러에 데이터 설정
                 direction = PasteDirection.HORIZONTAL if self.paste_direction == "horizontal" else PasteDirection.VERTICAL
                 self.paste_controller.set_data(
@@ -760,22 +746,27 @@ class MainWindow(QMainWindow):
             self.paste_index = 0
 
             # paste_controller 데이터도 업데이트 (삭제된 데이터 반영)
+            # 단, 이미 시작된 상태면 set_data 호출하지 않음 (클립보드 데이터 덮어쓰기 방지)
             if hasattr(self, 'paste_controller') and self.paste_controller:
-                from core.paste_controller import PasteDirection
-                controller_direction = PasteDirection.HORIZONTAL if self.paste_direction == "horizontal" else PasteDirection.VERTICAL
+                # 이미 활성화되어 있으면 건너뛰기
+                if self.paste_controller.is_active:
+                    print(f"[PREPARE_DATA] 붙여넣기 컨트롤러 이미 활성 - set_data 건너뜀")
+                else:
+                    from core.paste_controller import PasteDirection
+                    controller_direction = PasteDirection.HORIZONTAL if self.paste_direction == "horizontal" else PasteDirection.VERTICAL
 
-                # 중요: 실제 그리드 데이터로 paste_controller 업데이트 (완전 동기화)
-                if hasattr(self.data_grid, 'data_rows') and hasattr(self.data_grid, 'headers'):
-                    print(f"[PREPARE_DATA] 실제 그리드 데이터를 컨트롤러에 설정: {len(self.data_grid.data_rows)}x{len(self.data_grid.data_rows[0]) if self.data_grid.data_rows else 0}")
-                    print(f"[PREPARE_DATA] 보존된 시작 위치 사용: ({self.current_paste_position['row']}, {self.current_paste_position['col']})")
-                    self.paste_controller.set_data(
-                        grid_data=self.data_grid.data_rows,
-                        headers=self.data_grid.headers,
-                        direction=controller_direction,
-                        start_row=self.current_paste_position["row"],
-                        start_col=self.current_paste_position["col"]
-                    )
-                    print(f"[DATA_UPDATE] paste_controller 데이터 업데이트 완료: {len(self.data_grid.data_rows)}행 x {len(self.data_grid.headers)}열")
+                    # 중요: 실제 그리드 데이터로 paste_controller 업데이트 (완전 동기화)
+                    if hasattr(self.data_grid, 'data_rows') and hasattr(self.data_grid, 'headers'):
+                        print(f"[PREPARE_DATA] 실제 그리드 데이터를 컨트롤러에 설정: {len(self.data_grid.data_rows)}x{len(self.data_grid.data_rows[0]) if self.data_grid.data_rows else 0}")
+                        print(f"[PREPARE_DATA] 보존된 시작 위치 사용: ({self.current_paste_position['row']}, {self.current_paste_position['col']})")
+                        self.paste_controller.set_data(
+                            grid_data=self.data_grid.data_rows,
+                            headers=self.data_grid.headers,
+                            direction=controller_direction,
+                            start_row=self.current_paste_position["row"],
+                            start_col=self.current_paste_position["col"]
+                        )
+                        print(f"[DATA_UPDATE] paste_controller 데이터 업데이트 완료: {len(self.data_grid.data_rows)}행 x {len(self.data_grid.headers)}열")
 
         except Exception as e:
             print(f"순차 데이터 준비 오류: {e}")
@@ -1390,10 +1381,16 @@ class MainWindow(QMainWindow):
         """자동 가져오기 요청 시 처리"""
         log_info("자동 가져오기 요청 감지", "UI")
         self.status_bar.showMessage("[AUTO] 자동 가져오기 실행 중...")
-        
+
+        # Excel이 클립보드 작업 완료 후 실행 (50ms 지연)
+        # Ctrl+C 직후에는 Excel이 아직 클립보드를 잡고 있을 수 있음
+        QTimer.singleShot(50, self._execute_auto_import)
+
+    def _execute_auto_import(self):
+        """자동 가져오기 실제 실행 (지연 후)"""
         # 가져오기 버튼 클릭과 동일한 동작 수행
         success = self.load_clipboard_data()
-        
+
         if success:
             # 상태 메시지 업데이트 (잠시 후)
             QTimer.singleShot(500, lambda: self.status_bar.showMessage("자동 가져오기가 완료되었습니다."))
