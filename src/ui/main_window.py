@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
     
     def init_ui(self):
         """UI 초기화"""
-        self.setWindowTitle("CTRL_V_Viva v1.1.1")
+        self.setWindowTitle("CTRL_V_Viva v1.1.2")
         self.setMinimumSize(650, 900)
         
         # 기본 폰트 설정 (10px 기준)
@@ -154,18 +154,18 @@ class MainWindow(QMainWindow):
         direction_label.setMinimumWidth(60)
         direction_label.setStyleSheet("font-size: 10px;")
         
-        self.horizontal_radio = QRadioButton("가로 (행 우선)")
+        self.horizontal_radio = QRadioButton("가로 (탭)")
         self.horizontal_radio.setChecked(True)
-        self.horizontal_radio.setToolTip("가로 방향으로 순차적으로 붙여넣기")
+        self.horizontal_radio.setToolTip("가로 방향 - 탭으로 구분하여 붙여넣기")
         self.horizontal_radio.setStyleSheet("font-size: 10px;")
-        
-        self.vertical_radio = QRadioButton("세로 (열 우선)")
-        self.vertical_radio.setToolTip("세로 방향으로 순차적으로 붙여넣기")
+
+        self.vertical_radio = QRadioButton("세로 (엔터)")
+        self.vertical_radio.setToolTip("세로 방향 - 엔터로 구분하여 붙여넣기")
         self.vertical_radio.setStyleSheet("font-size: 10px;")
-        
+
         self.direction_group.addButton(self.horizontal_radio, 0)
         self.direction_group.addButton(self.vertical_radio, 1)
-        
+
         direction_layout.addWidget(direction_label)
         direction_layout.addWidget(self.horizontal_radio)
         direction_layout.addWidget(self.vertical_radio)
@@ -194,10 +194,15 @@ class MainWindow(QMainWindow):
         self.after_paste_enter.setToolTip("붙여넣기 후 Enter 키 자동 입력")
         self.after_paste_enter.setChecked(True)  # 기본값
         self.after_paste_enter.setStyleSheet("font-size: 10px;")
-        
+
+        self.after_paste_space = QRadioButton("Space 키")
+        self.after_paste_space.setToolTip("붙여넣기 후 Space 키 자동 입력 (텍스트 상자용)")
+        self.after_paste_space.setStyleSheet("font-size: 10px;")
+
         self.after_paste_group.addButton(self.after_paste_none, 0)
         self.after_paste_group.addButton(self.after_paste_tab, 1)
         self.after_paste_group.addButton(self.after_paste_enter, 2)
+        self.after_paste_group.addButton(self.after_paste_space, 3)
         
         # 라디오 버튼 변경 시그널 연결
         self.after_paste_group.idToggled.connect(self.on_after_paste_changed)
@@ -206,6 +211,7 @@ class MainWindow(QMainWindow):
         action_layout.addWidget(self.after_paste_none)
         action_layout.addWidget(self.after_paste_tab)
         action_layout.addWidget(self.after_paste_enter)
+        action_layout.addWidget(self.after_paste_space)
         action_layout.addStretch()
         
         # 세 번째 행: 딜레이 설정들
@@ -277,6 +283,30 @@ class MainWindow(QMainWindow):
         auto_import_layout.addWidget(self.auto_import_checkbox)
         auto_import_layout.addWidget(count_label)
         auto_import_layout.addWidget(self.auto_import_count_spinbox)
+
+        # 완료 후 메모리 옵션
+        memory_label = QLabel("완료 후:")
+        memory_label.setMinimumWidth(50)
+        memory_label.setToolTip("붙여넣기 완료 후 데이터 처리 방식")
+        memory_label.setStyleSheet("font-size: 10px;")
+
+        self.memory_group = QButtonGroup()
+
+        self.memory_keep_radio = QRadioButton("유지")
+        self.memory_keep_radio.setChecked(True)
+        self.memory_keep_radio.setToolTip("붙여넣기 완료 후 데이터 유지 (다시 사용 가능)")
+        self.memory_keep_radio.setStyleSheet("font-size: 10px;")
+
+        self.memory_clear_radio = QRadioButton("비우기")
+        self.memory_clear_radio.setToolTip("붙여넣기 완료 후 데이터 자동 삭제")
+        self.memory_clear_radio.setStyleSheet("font-size: 10px;")
+
+        self.memory_group.addButton(self.memory_keep_radio, 0)
+        self.memory_group.addButton(self.memory_clear_radio, 1)
+
+        auto_import_layout.addWidget(memory_label)
+        auto_import_layout.addWidget(self.memory_keep_radio)
+        auto_import_layout.addWidget(self.memory_clear_radio)
         auto_import_layout.addStretch()
         
         # 다섯 번째 행: 데이터 가공 버튼들
@@ -304,9 +334,19 @@ class MainWindow(QMainWindow):
         self.horizontal_reverse_button.setEnabled(False)  # 초기에는 비활성화
         self.horizontal_reverse_button.setStyleSheet("font-size: 9px;")
 
+        # 중복삭제 버튼
+        self.remove_duplicates_button = QPushButton("중복삭제")
+        self.remove_duplicates_button.setMinimumHeight(35)
+        self.remove_duplicates_button.setMinimumWidth(90)
+        self.remove_duplicates_button.setToolTip("중복된 행을 삭제하고 고유값만 남깁니다 (전체 선택 모드)")
+        self.remove_duplicates_button.clicked.connect(self.remove_duplicates_data)
+        self.remove_duplicates_button.setEnabled(False)  # 초기에는 비활성화
+        self.remove_duplicates_button.setStyleSheet("font-size: 9px;")
+
         transform_layout.addWidget(transform_label)
         transform_layout.addWidget(self.vertical_reverse_button)
         transform_layout.addWidget(self.horizontal_reverse_button)
+        transform_layout.addWidget(self.remove_duplicates_button)
         transform_layout.addStretch()
 
         # 여섯 번째 행: 여러 행/열 삭제 기능
@@ -426,6 +466,7 @@ class MainWindow(QMainWindow):
             self.paste_controller.sequence_completed.connect(self.on_sequence_completed)
             self.paste_controller.position_changed.connect(self.on_paste_position_changed)
             self.paste_controller.status_changed.connect(self.on_paste_status_changed)
+            self.paste_controller.memory_clear_ready.connect(self.on_memory_clear_ready)
             
             # 초기 설정값 적용 (UI에서 설정된 값 사용)
             delay_ms = self.delay_spinbox.value()
@@ -436,6 +477,8 @@ class MainWindow(QMainWindow):
                 action = AfterPasteAction.NONE
             elif self.after_paste_tab.isChecked():
                 action = AfterPasteAction.TAB
+            elif self.after_paste_space.isChecked():
+                action = AfterPasteAction.SPACE
             else:  # after_paste_enter.isChecked() or default
                 action = AfterPasteAction.ENTER
                 
@@ -479,6 +522,8 @@ class MainWindow(QMainWindow):
                 self.after_paste_none.setChecked(True)
             elif after_paste_action == "tab":
                 self.after_paste_tab.setChecked(True)
+            elif after_paste_action == "space":
+                self.after_paste_space.setChecked(True)
             else:  # enter or default
                 self.after_paste_enter.setChecked(True)
             
@@ -536,6 +581,8 @@ class MainWindow(QMainWindow):
                 after_action_value = "none"
             elif self.after_paste_tab.isChecked():
                 after_action_value = "tab"
+            elif self.after_paste_space.isChecked():
+                after_action_value = "space"
             else:  # after_paste_enter.isChecked() or default
                 after_action_value = "enter"
             self.config_manager.set("paste_settings.after_paste_action", after_action_value)
@@ -572,7 +619,12 @@ class MainWindow(QMainWindow):
         """클립보드에서 데이터 가져오기"""
         try:
             log_info("Starting clipboard data import...", "CLIPBOARD")
-            
+
+            # 새 데이터 가져오기 전 bulk_mode 리셋 (순차 모드로 초기화)
+            if self.paste_controller.bulk_mode:
+                print("[LOAD_DATA] 새 데이터 로드 - bulk_mode 리셋")
+                self.paste_controller.set_bulk_mode(False)
+
             # 클립보드 데이터 가져오기
             log_debug("Getting clipboard data from ClipboardManager", "CLIPBOARD")
             if not self.clipboard_manager.get_clipboard_data():
@@ -700,6 +752,9 @@ class MainWindow(QMainWindow):
                 elif self.after_paste_tab.isChecked():
                     after_action = AfterPasteAction.TAB
                     action_text = "Tab 키"
+                elif self.after_paste_space.isChecked():
+                    after_action = AfterPasteAction.SPACE
+                    action_text = "Space 키"
                 else:  # after_paste_enter.isChecked() or default
                     after_action = AfterPasteAction.ENTER
                     action_text = "Enter 키"
@@ -876,7 +931,44 @@ class MainWindow(QMainWindow):
             log_error("Error during horizontal data reversal", "TRANSFORM", e)
             self.status_bar.showMessage(f"가로반전 오류: {str(e)}")
             QMessageBox.critical(self, "오류", f"가로반전 중 오류가 발생했습니다:\n{str(e)}")
-    
+
+    def remove_duplicates_data(self):
+        """중복삭제 버튼 클릭 시 처리 - 고유값만 남기고 전체 선택 모드"""
+        try:
+            log_info("Starting duplicate removal", "TRANSFORM")
+
+            if not self.is_data_loaded:
+                self.status_bar.showMessage("데이터가 로드되지 않았습니다.")
+                return
+
+            # ClipboardManager의 중복 제거 실행
+            success, removed_count, unique_count = self.clipboard_manager.remove_duplicates()
+
+            if success:
+                # 그리드 업데이트
+                self.display_data()
+
+                # 순차 데이터 재준비 및 paste_controller 동기화
+                self.prepare_sequential_data()
+
+                # 일괄 붙여넣기 모드 활성화
+                self.paste_controller.set_bulk_mode(True)
+
+                # 그리드에서 전체 셀 선택 표시
+                self.data_grid.select_all_cells()
+
+                self.status_bar.showMessage(f"중복 {removed_count}개 제거, {unique_count}개 고유값 (전체 선택 - Ctrl+V로 일괄 붙여넣기)")
+                log_info(f"Duplicate removal completed: {removed_count} removed, {unique_count} unique", "TRANSFORM")
+
+            else:
+                self.status_bar.showMessage("중복삭제 실패")
+                log_error("Duplicate removal failed", "TRANSFORM")
+
+        except Exception as e:
+            log_error("Error during duplicate removal", "TRANSFORM", e)
+            self.status_bar.showMessage(f"중복삭제 오류: {str(e)}")
+            QMessageBox.critical(self, "오류", f"중복삭제 중 오류가 발생했습니다:\n{str(e)}")
+
     def on_data_grid_changed(self):
         """데이터 그리드 변경 시 처리 - clipboard_manager 데이터 업데이트"""
         try:
@@ -898,12 +990,12 @@ class MainWindow(QMainWindow):
         """방향 변경 시 처리"""
         if not checked:
             return
-            
+
         old_direction = self.paste_direction
-        
-        if button_id == 0:  # 가로
+
+        if button_id == 0:  # 가로 (탭)
             self.paste_direction = "horizontal"
-        else:  # 세로
+        elif button_id == 1:  # 세로 (엔터)
             self.paste_direction = "vertical"
 
         # 방향이 변경되었고 데이터가 로드되어 있으면 순차 데이터 재준비
@@ -1008,6 +1100,10 @@ class MainWindow(QMainWindow):
                 action = AfterPasteAction.ENTER
                 action_value = "enter"
                 action_text = "Enter 키"
+            elif button_id == 3:  # Space
+                action = AfterPasteAction.SPACE
+                action_value = "space"
+                action_text = "Space 키"
             else:
                 action = AfterPasteAction.NONE
                 action_value = "none"
@@ -1026,9 +1122,15 @@ class MainWindow(QMainWindow):
             else:
                 print(f"[SETTINGS] config.json 저장 실패")
                 self.status_bar.showMessage(f"붙여넣기 후 동작 설정 저장 실패: {action_text}")
-            
-            # 현재 선택된 셀 클릭 효과 발생 (좌표 지정 및 셀 선택)
-            self.trigger_current_cell_click()
+
+            # bulk_mode일 때는 bulk 데이터 다시 준비 (구분자 변경 반영)
+            # 순차 모드일 때만 셀 클릭 효과 발생
+            if self.paste_controller.bulk_mode:
+                print("[SETTINGS] 벌크 모드 - 구분자 변경으로 bulk 데이터 재준비")
+                self.paste_controller._prepare_bulk_clipboard()
+            else:
+                # 현재 선택된 셀 클릭 효과 발생 (좌표 지정 및 셀 선택)
+                self.trigger_current_cell_click()
 
         except Exception as e:
             print(f"붙여넣기 후 동작 설정 오류: {e}")
@@ -1134,6 +1236,11 @@ class MainWindow(QMainWindow):
                 except Exception as e:
                     print(f"[CELL_SYNC] 클립보드 설정 오류: {e}")
 
+            # 일괄 모드였으면 순차 모드로 전환
+            if self.paste_controller.bulk_mode:
+                print("[CELL_CLICK] 일괄 모드 해제 -> 순차 모드로 전환")
+                self.paste_controller.set_bulk_mode(False)
+
             # 클릭한 위치부터 다시 시작
             self.current_paste_position = {"row": row, "col": col}
 
@@ -1173,11 +1280,12 @@ class MainWindow(QMainWindow):
         # 데이터 가공 버튼들 활성화/비활성화
         self.vertical_reverse_button.setEnabled(loaded)
         self.horizontal_reverse_button.setEnabled(loaded)
+        self.remove_duplicates_button.setEnabled(loaded)
         self.row_delete_button.setEnabled(loaded)
         self.col_delete_button.setEnabled(loaded)
 
         if loaded:
-            self.status_bar.showMessage("데이터가 로드되었습니다. 세로반전/가로반전/행열삭제 버튼을 사용할 수 있습니다.")
+            self.status_bar.showMessage("데이터가 로드되었습니다. 세로반전/가로반전/중복삭제/행열삭제 버튼을 사용할 수 있습니다.")
     
     
     @pyqtSlot()
@@ -1186,10 +1294,33 @@ class MainWindow(QMainWindow):
         try:
             print("[MAIN] on_paste_requested 메서드 호출됨")
             log_info("Paste requested by keyboard hook", "PASTE")
-            
+
+            # 일괄 붙여넣기 모드 체크
+            if self.paste_controller.bulk_mode:
+                print("[MAIN] 일괄 붙여넣기 모드 - 전체 데이터 한번에 붙여넣기")
+                success = self.paste_controller.paste_bulk()
+                if success:
+                    log_info("Bulk paste operation successful", "PASTE")
+                    self.status_bar.showMessage("일괄 붙여넣기 완료!")
+
+                    # 그리드 전체 선택 해제
+                    self.data_grid.deselect_all_cells()
+
+                    # 메모리 비우기 옵션 체크 - 실제 붙여넣기 완료 후 지연 실행
+                    if self.memory_clear_radio.isChecked():
+                        # 벌크 붙여넣기는 데이터가 크므로 OS 붙여넣기 완료를 위해
+                        # after_paste_delay + 100ms 추가 마진
+                        delay_ms = self.after_paste_delay_spinbox.value() + 100
+                        print(f"[BULK_PASTE] 메모리 비우기 {delay_ms}ms 후 실행 예약 (100ms 추가 마진)")
+                        QTimer.singleShot(delay_ms, self.clear_clipboard)
+                else:
+                    log_error("Bulk paste operation failed", "PASTE")
+                return
+
+            # 순차 붙여넣기 모드
             remaining = self.paste_controller.get_remaining_count()
             log_debug(f"Data loaded: {self.is_data_loaded}, Remaining count: {remaining}", "PASTE")
-            
+
             if self.is_data_loaded and remaining > 0:
                 log_info(f"Attempting to paste next item ({remaining} remaining)", "PASTE")
                 # 추가 디버깅 정보
@@ -1327,16 +1458,33 @@ class MainWindow(QMainWindow):
         try:
             status = self.paste_controller.get_status()
             stats = status["statistics"]
-            
+
             success_count = stats["successful_pastes"]
             total_count = stats["total_pastes"]
-            
+
             completion_msg = f"순차 붙여넣기 완료! 성공: {success_count}/{total_count}"
             print(completion_msg)
             self.status_bar.showMessage(completion_msg)
-            
+
+            # 메모리 비우기는 on_memory_clear_ready에서 처리 (붙여넣기 후 동작 완료 후)
+            print("[SEQUENCE_COMPLETE] 시퀀스 완료 - 메모리 비우기는 after_paste 동작 완료 후 처리됨")
+
         except Exception as e:
             print(f"완료 처리 오류: {e}")
+
+    @pyqtSlot()
+    def on_memory_clear_ready(self):
+        """붙여넣기 후 동작 완료 후 메모리 비우기 처리"""
+        try:
+            if self.memory_clear_radio.isChecked():
+                # OS 붙여넣기 완료를 위한 추가 지연 (100ms)
+                # after_paste 동작 완료 후에도 OS가 실제 붙여넣기를 마칠 시간 필요
+                print("[MEMORY_CLEAR] 메모리 비우기 옵션 활성화 - 100ms 후 데이터 초기화")
+                QTimer.singleShot(100, self.clear_clipboard)
+            else:
+                print("[MEMORY_CLEAR] 메모리 유지 옵션 - 데이터 유지")
+        except Exception as e:
+            print(f"메모리 비우기 처리 오류: {e}")
     
     @pyqtSlot(int, int)
     def on_paste_position_changed(self, row: int, col: int):

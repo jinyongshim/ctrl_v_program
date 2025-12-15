@@ -13,8 +13,8 @@ from PyQt6.QtCore import QObject, pyqtSignal, QTimer
 
 class PasteDirection(Enum):
     """붙여넣기 방향"""
-    HORIZONTAL = "horizontal"  # 가로 (행 우선)
-    VERTICAL = "vertical"      # 세로 (열 우선)
+    HORIZONTAL = "horizontal"  # 가로 (탭 구분)
+    VERTICAL = "vertical"      # 세로 (엔터 구분)
 
 
 class AfterPasteAction(Enum):
@@ -22,6 +22,7 @@ class AfterPasteAction(Enum):
     NONE = "none"      # 아무 작업 안함
     TAB = "tab"        # Tab 키 입력
     ENTER = "enter"    # Enter 키 입력
+    SPACE = "space"    # Space 키 입력 (텍스트 상자용)
 
 
 class PasteController(QObject):
@@ -33,6 +34,7 @@ class PasteController(QObject):
     sequence_completed = pyqtSignal()       # 모든 붙여넣기 완료
     position_changed = pyqtSignal(int, int) # 위치 변경됨 (행, 열)
     status_changed = pyqtSignal(str)        # 상태 변경됨
+    memory_clear_ready = pyqtSignal()       # 메모리 비우기 준비 완료 (붙여넣기 후 동작 완료 후)
     
     def __init__(self):
         super().__init__()
@@ -48,7 +50,11 @@ class PasteController(QObject):
         self.is_active = False
         self.is_completed = False
         self._clipboard_ready = False  # 클립보드 준비 완료 플래그
-        
+
+        # 일괄 붙여넣기 모드
+        self.bulk_mode = False  # True면 전체 데이터를 한번에 붙여넣기
+        self.bulk_data_ready = False  # 일괄 데이터가 클립보드에 준비됨
+
         # 설정
         self.direction = PasteDirection.HORIZONTAL
         self.after_paste_action = AfterPasteAction.NONE
@@ -400,21 +406,17 @@ class PasteController(QObject):
             return False
     
     def _schedule_after_paste_action(self):
-        """붙여넣기 후 동작 스케줄링 (비동기)"""
+        """붙여넣기 후 동작 스케줄링 (비동기) - 항상 타이머 실행"""
         try:
             print(f"[PASTE_CTRL] 붙여넣기 후 동작 스케줄링: {self.after_paste_action}")
-            
-            if self.after_paste_action == AfterPasteAction.NONE:
-                print("[PASTE_CTRL] 붙여넣기 후 동작 없음")
-                return
-            
-            # 현재 동작을 저장
+
+            # 현재 동작을 저장 (NONE이어도 저장 - 타이머 완료 후 메모리 비우기 처리를 위해)
             self._pending_after_paste_action = self.after_paste_action
-            
-            # 설정된 딜레이 후 실행
+
+            # 항상 타이머 실행 (NONE이어도 메모리 비우기 시점 확보를 위해)
             self.after_paste_timer.start(self.after_paste_delay_ms)
             print(f"[PASTE_CTRL] {self.after_paste_delay_ms}ms 후 동작 실행 예약")
-                
+
         except Exception as e:
             print(f"붙여넣기 후 동작 스케줄링 오류: {e}")
     
@@ -422,11 +424,9 @@ class PasteController(QObject):
         """붙여넣기 후 동작 실제 실행 (타이머 콜백)"""
         try:
             action = self._pending_after_paste_action
-            if not action:
-                return
-                
             print(f"[PASTE_CTRL] 붙여넣기 후 동작 실행: {action}")
-            
+
+            # Tab/Enter 키 입력 (NONE이 아닐 때만)
             if action == AfterPasteAction.TAB:
                 print("[PASTE_CTRL] TAB 키 입력 실행 시작")
                 success = self._send_key_input(0x09, "TAB")  # VK_TAB
@@ -434,7 +434,7 @@ class PasteController(QObject):
                     print("[PASTE_CTRL] TAB 키 입력 성공")
                 else:
                     print("[PASTE_CTRL] TAB 키 입력 실패")
-                
+
             elif action == AfterPasteAction.ENTER:
                 print("[PASTE_CTRL] ENTER 키 입력 실행 시작")
                 success = self._send_key_input(0x0D, "ENTER")  # VK_RETURN
@@ -442,10 +442,26 @@ class PasteController(QObject):
                     print("[PASTE_CTRL] ENTER 키 입력 성공")
                 else:
                     print("[PASTE_CTRL] ENTER 키 입력 실패")
-            
+
+            elif action == AfterPasteAction.SPACE:
+                print("[PASTE_CTRL] SPACE 키 입력 실행 시작")
+                success = self._send_key_input(0x20, "SPACE")  # VK_SPACE
+                if success:
+                    print("[PASTE_CTRL] SPACE 키 입력 성공")
+                else:
+                    print("[PASTE_CTRL] SPACE 키 입력 실패")
+
+            elif action == AfterPasteAction.NONE:
+                print("[PASTE_CTRL] 붙여넣기 후 동작 없음 (대기만 완료)")
+
             print("[PASTE_CTRL] 붙여넣기 후 동작 완료")
             self._pending_after_paste_action = None
-                
+
+            # 시퀀스가 완료되었으면 메모리 비우기 준비 완료 시그널 발생
+            if self.is_completed:
+                print("[PASTE_CTRL] 시퀀스 완료 상태 - memory_clear_ready 시그널 발생")
+                self.memory_clear_ready.emit()
+
         except Exception as e:
             print(f"붙여넣기 후 동작 실행 오류: {e}")
             self._pending_after_paste_action = None
@@ -890,6 +906,124 @@ class PasteController(QObject):
         except Exception as e:
             print(f"[PASTE_CTRL] 클립보드 설정 오류: {e}")
             return False
+
+    def set_bulk_mode(self, enabled: bool):
+        """
+        일괄 붙여넣기 모드 설정
+
+        Args:
+            enabled: True면 전체 데이터를 한번에 붙여넣기
+        """
+        self.bulk_mode = enabled
+        self.bulk_data_ready = False
+
+        if enabled:
+            print("[PASTE_CTRL] 일괄 붙여넣기 모드 활성화")
+            # 일괄 데이터를 클립보드에 설정
+            self._prepare_bulk_clipboard()
+        else:
+            print("[PASTE_CTRL] 순차 붙여넣기 모드 활성화")
+
+    def _prepare_bulk_clipboard(self) -> bool:
+        """
+        일괄 붙여넣기를 위해 전체 데이터를 클립보드에 설정
+        구분자는 붙여넣기 후 동작 설정에 따라 결정
+
+        Returns:
+            bool: 성공 여부
+        """
+        try:
+            if not self.data_sequence:
+                print("[PASTE_CTRL] 일괄 붙여넣기할 데이터가 없습니다.")
+                return False
+
+            # 붙여넣기 후 동작에 따라 구분자 결정
+            if self.after_paste_action == AfterPasteAction.TAB:
+                separator = "\t"  # 탭
+                print("[PASTE_CTRL] 일괄 붙여넣기 구분자: 탭 (붙여넣기 후 동작 기준)")
+            elif self.after_paste_action == AfterPasteAction.ENTER:
+                separator = "\n"  # 엔터
+                print("[PASTE_CTRL] 일괄 붙여넣기 구분자: 엔터 (붙여넣기 후 동작 기준)")
+            elif self.after_paste_action == AfterPasteAction.SPACE:
+                separator = " "  # 스페이스
+                print("[PASTE_CTRL] 일괄 붙여넣기 구분자: 스페이스 (붙여넣기 후 동작 기준)")
+            else:
+                # NONE인 경우 구분자 없이 연결
+                separator = ""
+                print("[PASTE_CTRL] 일괄 붙여넣기 구분자: 없음 (붙여넣기 후 동작=없음)")
+
+            # 전체 데이터를 구분자로 연결
+            bulk_data = separator.join(self.data_sequence)
+
+            # 클립보드에 설정
+            success = self._set_clipboard_single_data(bulk_data)
+
+            if success:
+                self.bulk_data_ready = True
+                print(f"[PASTE_CTRL] 일괄 데이터 준비 완료: {len(self.data_sequence)}개 항목")
+                return True
+            else:
+                print("[PASTE_CTRL] 일괄 데이터 클립보드 설정 실패")
+                return False
+
+        except Exception as e:
+            print(f"[PASTE_CTRL] 일괄 데이터 준비 오류: {e}")
+            return False
+
+    def paste_bulk(self) -> bool:
+        """
+        일괄 붙여넣기 실행 (Ctrl+V 시 호출)
+
+        Returns:
+            bool: 성공 여부
+        """
+        try:
+            if not self.bulk_mode:
+                print("[PASTE_CTRL] 일괄 모드가 아닙니다.")
+                return False
+
+            if not self.bulk_data_ready:
+                # 데이터가 준비되지 않았으면 다시 준비
+                self._prepare_bulk_clipboard()
+
+            # 일괄 붙여넣기 완료 처리
+            self.is_completed = True
+            self.is_active = False
+
+            print(f"[PASTE_CTRL] 일괄 붙여넣기 완료: {len(self.data_sequence)}개 항목")
+
+            # 통계 업데이트
+            self.statistics["successful_pastes"] = len(self.data_sequence)
+            self.statistics["total_pastes"] = len(self.data_sequence)
+
+            # 완료 시그널
+            self.sequence_completed.emit()
+            self.status_changed.emit("일괄 붙여넣기 완료")
+
+            return True
+
+        except Exception as e:
+            print(f"[PASTE_CTRL] 일괄 붙여넣기 오류: {e}")
+            return False
+
+    def get_bulk_data_string(self) -> str:
+        """
+        일괄 붙여넣기용 문자열 반환 (디버깅용)
+
+        Returns:
+            str: 구분자로 연결된 전체 데이터
+        """
+        if not self.data_sequence:
+            return ""
+
+        if self.direction == PasteDirection.HORIZONTAL:
+            separator = "\t"
+        elif self.direction == PasteDirection.VERTICAL:
+            separator = "\n"
+        else:
+            separator = "\t"
+
+        return separator.join(self.data_sequence)
 
 
 if __name__ == "__main__":
