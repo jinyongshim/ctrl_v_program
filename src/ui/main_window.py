@@ -75,7 +75,7 @@ class MainWindow(QMainWindow):
     
     def init_ui(self):
         """UI 초기화"""
-        self.setWindowTitle("CTRL_V_Viva v1.1.2")
+        self.setWindowTitle("CTRL_V_Viva v1.1.5")
         self.setMinimumSize(650, 900)
         
         # 기본 폰트 설정 (10px 기준)
@@ -1309,9 +1309,9 @@ class MainWindow(QMainWindow):
                     # 메모리 비우기 옵션 체크 - 실제 붙여넣기 완료 후 지연 실행
                     if self.memory_clear_radio.isChecked():
                         # 벌크 붙여넣기는 데이터가 크므로 OS 붙여넣기 완료를 위해
-                        # after_paste_delay + 100ms 추가 마진
-                        delay_ms = self.after_paste_delay_spinbox.value() + 100
-                        print(f"[BULK_PASTE] 메모리 비우기 {delay_ms}ms 후 실행 예약 (100ms 추가 마진)")
+                        # after_paste_delay + 500ms 추가 마진
+                        delay_ms = self.after_paste_delay_spinbox.value() + 500
+                        print(f"[BULK_PASTE] 메모리 비우기 {delay_ms}ms 후 실행 예약 (500ms 추가 마진)")
                         QTimer.singleShot(delay_ms, self.clear_clipboard)
                 else:
                     log_error("Bulk paste operation failed", "PASTE")
@@ -1477,10 +1477,10 @@ class MainWindow(QMainWindow):
         """붙여넣기 후 동작 완료 후 메모리 비우기 처리"""
         try:
             if self.memory_clear_radio.isChecked():
-                # OS 붙여넣기 완료를 위한 추가 지연 (100ms)
+                # OS 붙여넣기 완료를 위한 추가 지연 (500ms)
                 # after_paste 동작 완료 후에도 OS가 실제 붙여넣기를 마칠 시간 필요
-                print("[MEMORY_CLEAR] 메모리 비우기 옵션 활성화 - 100ms 후 데이터 초기화")
-                QTimer.singleShot(100, self.clear_clipboard)
+                print("[MEMORY_CLEAR] 메모리 비우기 옵션 활성화 - 500ms 후 데이터 초기화")
+                QTimer.singleShot(500, self.clear_clipboard)
             else:
                 print("[MEMORY_CLEAR] 메모리 유지 옵션 - 데이터 유지")
         except Exception as e:

@@ -31,7 +31,10 @@ class DataGridWidget(QWidget):
         self.completed_cells: List[Tuple[int, int]] = []  # 완료된 셀 위치
         self.current_position: Optional[Tuple[int, int]] = None  # 현재 위치
         self.highlight_mode = "row_first"  # "row_first" 또는 "column_first"
-        
+
+        # 일괄 선택 모드 (전체 선택)
+        self.bulk_selected = False  # 전체 셀이 선택된 상태
+
         # 편집 기능을 위한 상태
         self.selected_column = -1  # 선택된 열 (-1은 선택 없음)
         self.selected_row = -1     # 선택된 행 (-1은 선택 없음)
@@ -113,9 +116,9 @@ class DataGridWidget(QWidget):
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectItems)
         self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         
-        # 헤더 설정
-        self.table.horizontalHeader().setStretchLastSection(False)  # 마지막 열 자동 확장 해제
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)  # 사용자가 조정 가능
+        # 헤더 설정 - 창 크기에 맞게 열 너비 자동 조정
+        self.table.horizontalHeader().setStretchLastSection(True)  # 마지막 열이 남은 공간 채움
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)  # 모든 열이 균등하게 늘어남
         self.table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         self.table.verticalHeader().setDefaultSectionSize(35)  # 행 높이를 좀 더 크게
         
@@ -588,13 +591,60 @@ class DataGridWidget(QWidget):
         """완료 상태 초기화"""
         self.completed_cells.clear()
         self.current_position = None
+        self.bulk_selected = False
         self.update_cell_colors()
         self.update_progress()
-    
+
+    def select_all_cells(self):
+        """
+        전체 셀 선택 (일괄 붙여넣기 모드)
+        파란색으로 전체 셀 표시
+        """
+        if not self.data_rows or not self.headers:
+            print("[GRID_SELECT_ALL] 데이터가 없습니다.")
+            return
+
+        self.bulk_selected = True
+        self.current_position = None  # 현재 위치 해제
+
+        # 전체 셀 선택
+        self.table.setSelectionMode(QTableWidget.SelectionMode.MultiSelection)
+        self.table.selectAll()
+
+        # 정보 라벨 업데이트
+        total_cells = len(self.data_rows) * len(self.headers)
+        self.selected_cell_label.setText(f"전체 선택: {total_cells}개 셀 (일괄 붙여넣기 모드)")
+
+        print(f"[GRID_SELECT_ALL] 전체 선택 완료: {total_cells}개 셀")
+
+    def deselect_all_cells(self):
+        """
+        전체 선택 해제 (순차 붙여넣기 모드로 전환)
+        """
+        self.bulk_selected = False
+
+        # 선택 모드 원복
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.clearSelection()
+
+        # 정보 라벨 업데이트
+        self.selected_cell_label.setText("선택된 셀: 없음 (순차 붙여넣기 모드)")
+
+        print("[GRID_DESELECT_ALL] 전체 선택 해제 - 순차 모드로 전환")
+
+    def is_bulk_mode(self) -> bool:
+        """일괄 선택 모드인지 확인"""
+        return self.bulk_selected
+
     @pyqtSlot(int, int)
     def on_cell_clicked(self, row: int, col: int):
         """셀 클릭 이벤트 처리"""
         print(f"[GRID_CLICK] 셀 클릭됨: ({row}, {col})")
+
+        # 일괄 선택 모드였으면 해제하고 순차 모드로 전환
+        if self.bulk_selected:
+            print("[GRID_CLICK] 일괄 모드 해제 -> 순차 모드로 전환")
+            self.deselect_all_cells()
 
         # 현재 위치 업데이트
         self.set_current_position(row, col)

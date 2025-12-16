@@ -513,10 +513,53 @@ class ClipboardManager:
             
             print(f"[DATA_REVERSE] 가로반전 완료: {len(self.rows)}개 행 순서 반전됨")
             return True
-            
+
         except Exception as e:
             print(f"가로반전 처리 오류: {e}")
             return False
+
+    def remove_duplicates(self) -> tuple:
+        """
+        중복된 행을 제거하고 고유값만 남김
+
+        Returns:
+            tuple: (성공 여부, 제거된 중복 개수, 남은 고유값 개수)
+        """
+        if not self.rows:
+            print("[REMOVE_DUPLICATES] 데이터가 없습니다.")
+            return (False, 0, 0)
+
+        try:
+            original_count = len(self.rows)
+
+            # 각 행을 튜플로 변환하여 중복 체크 (리스트는 해시 불가)
+            seen = set()
+            unique_rows = []
+
+            for row in self.rows:
+                # 행을 튜플로 변환 (해시 가능하게)
+                row_tuple = tuple(row)
+
+                if row_tuple not in seen:
+                    seen.add(row_tuple)
+                    unique_rows.append(row)
+                else:
+                    print(f"[REMOVE_DUPLICATES] 중복 발견: {row[:3] if len(row) > 3 else row}")
+
+            removed_count = original_count - len(unique_rows)
+
+            # 데이터 업데이트
+            self.rows = unique_rows
+            self.current_data = self.rows
+            self.data_source = f"{self.data_source}_duplicates_removed"
+            self.last_update = datetime.now()
+
+            print(f"[REMOVE_DUPLICATES] 중복 제거 완료: {removed_count}개 제거됨, {len(unique_rows)}개 고유값 남음")
+            return (True, removed_count, len(unique_rows))
+
+        except Exception as e:
+            print(f"중복 제거 오류: {e}")
+            return (False, 0, 0)
 
     def delete_multiple_rows(self, indices_text: str) -> bool:
         """
